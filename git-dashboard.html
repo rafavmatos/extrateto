@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Git Dashboard — extrateto</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --border: #2a2d3a;
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --feat: #22c55e;
+      --fix: #f59e0b;
+      --refactor: #818cf8;
+      --perf: #06b6d4;
+      --docs: #94a3b8;
+      --accent: #6366f1;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      padding: 24px;
+      min-height: 100vh;
+    }
+    h1 { font-size: 1.6rem; font-weight: 700; }
+    h2 { font-size: 1.05rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 14px; }
+    .header {
+      display: flex; align-items: center; gap: 16px;
+      margin-bottom: 32px;
+    }
+    .repo-badge {
+      background: var(--accent); color: #fff;
+      font-size: .78rem; font-weight: 700;
+      padding: 3px 10px; border-radius: 999px;
+    }
+    .subtitle { color: var(--muted); font-size: .9rem; }
+    .grid { display: grid; gap: 20px; }
+    .grid-4 { grid-template-columns: repeat(4, 1fr); }
+    .grid-2 { grid-template-columns: repeat(2, 1fr); }
+    .grid-3 { grid-template-columns: repeat(3, 1fr); }
+    @media(max-width:900px) {
+      .grid-4 { grid-template-columns: repeat(2,1fr); }
+      .grid-3 { grid-template-columns: 1fr 1fr; }
+    }
+    @media(max-width:600px) {
+      .grid-4, .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 24px;
+    }
+    .stat-value { font-size: 2.4rem; font-weight: 800; line-height: 1; }
+    .stat-label { color: var(--muted); font-size: .85rem; margin-top: 6px; }
+    .stat-sub { font-size: .75rem; color: var(--accent); margin-top: 4px; }
+
+    /* Bar chart */
+    .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .bar-label { width: 130px; font-size: .82rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+    .bar-wrap { flex: 1; background: var(--border); border-radius: 4px; height: 10px; }
+    .bar-fill { height: 10px; border-radius: 4px; transition: width .4s; }
+    .bar-count { width: 28px; text-align: right; font-size: .8rem; color: var(--muted); flex-shrink: 0; }
+
+    /* Commit type pills */
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 14px; border-radius: 999px;
+      font-size: .82rem; font-weight: 600;
+      margin: 4px;
+    }
+    .pill-feat    { background: #14532d; color: var(--feat); }
+    .pill-fix     { background: #451a03; color: var(--fix); }
+    .pill-refactor{ background: #1e1b4b; color: var(--refactor); }
+    .pill-perf    { background: #0c4a6e; color: var(--perf); }
+    .pill-docs    { background: #1e293b; color: var(--docs); }
+
+    /* Timeline */
+    .timeline { position: relative; padding-left: 20px; }
+    .timeline::before {
+      content: ''; position: absolute; left: 6px; top: 0; bottom: 0;
+      width: 2px; background: var(--border);
+    }
+    .tl-item { position: relative; margin-bottom: 14px; }
+    .tl-dot {
+      position: absolute; left: -18px; top: 4px;
+      width: 10px; height: 10px; border-radius: 50%;
+      border: 2px solid var(--bg);
+    }
+    .tl-msg { font-size: .83rem; line-height: 1.4; }
+    .tl-meta { font-size: .73rem; color: var(--muted); margin-top: 2px; }
+
+    /* Activity heatmap */
+    .heatmap { display: flex; gap: 6px; align-items: flex-end; }
+    .heat-col { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+    .heat-day {
+      width: 32px; height: 32px; border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: .7rem; font-weight: 700; color: #fff;
+    }
+    .heat-date { font-size: .68rem; color: var(--muted); margin-top: 4px; }
+
+    /* Donut */
+    .donut-wrap { display: flex; align-items: center; gap: 24px; }
+    svg.donut { flex-shrink: 0; }
+    .legend-item { display: flex; align-items: center; gap: 8px; font-size: .82rem; margin-bottom: 8px; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+    /* Files table */
+    .ftable { width: 100%; border-collapse: collapse; font-size: .83rem; }
+    .ftable th { color: var(--muted); font-weight: 500; text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    .ftable td { padding: 7px 8px; border-bottom: 1px solid var(--border); }
+    .ftable tr:last-child td { border-bottom: none; }
+    .ftable .mono { font-family: monospace; color: #a5b4fc; font-size: .78rem; }
+
+    .section { margin-bottom: 28px; }
+    .tag { font-size: .7rem; padding: 2px 7px; border-radius: 4px; font-weight: 600; }
+    .tag-feat     { background: #14532d; color: var(--feat); }
+    .tag-fix      { background: #451a03; color: var(--fix); }
+    .tag-refactor { background: #1e1b4b; color: var(--refactor); }
+    .tag-perf     { background: #0c4a6e; color: var(--perf); }
+    .tag-docs     { background: #1e293b; color: var(--docs); }
+    .tag-merge    { background: #1e293b; color: var(--muted); }
+    .tag-other    { background: #1e293b; color: var(--muted); }
+
+    footer { color: var(--muted); font-size: .75rem; margin-top: 40px; text-align: center; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>extrateto</h1>
+    <p class="subtitle">Dashboard de atividade do repositório · gerado em 27/02/2026</p>
+  </div>
+  <span class="repo-badge">Next.js + SQLite</span>
+</div>
+
+<!-- KPIs -->
+<div class="section grid grid-4">
+  <div class="card">
+    <div class="stat-value">21</div>
+    <div class="stat-label">Total de commits</div>
+    <div class="stat-sub">3 dias de atividade</div>
+  </div>
+  <div class="card">
+    <div class="stat-value">4</div>
+    <div class="stat-label">Contribuidores</div>
+    <div class="stat-sub">andredutraf · skottrun · Leandro · Rodrigo</div>
+  </div>
+  <div class="card">
+    <div class="stat-value" style="color:#22c55e">+20.664</div>
+    <div class="stat-label">Linhas adicionadas</div>
+    <div class="stat-sub" style="color:#f59e0b">−427 removidas</div>
+  </div>
+  <div class="card">
+    <div class="stat-value">3</div>
+    <div class="stat-label">Pull Requests</div>
+    <div class="stat-sub">#5 · #7 · #8 — todos mergeados</div>
+  </div>
+</div>
+
+<!-- Atividade por dia + Tipo de commit -->
+<div class="section grid grid-2">
+
+  <!-- Heatmap / atividade por dia -->
+  <div class="card">
+    <h2>Atividade por dia</h2>
+    <div class="heatmap">
+      <div class="heat-col">
+        <div class="heat-day" style="background:#1e3a5f; width:56px; height:56px; font-size:.9rem;">1</div>
+        <div class="heat-date">25/02</div>
+      </div>
+      <div class="heat-col">
+        <div class="heat-day" style="background:#1d4ed8; width:80px; height:80px; font-size:1rem;">6</div>
+        <div class="heat-date">26/02</div>
+      </div>
+      <div class="heat-col">
+        <div class="heat-day" style="background:#4f46e5; width:112px; height:112px; font-size:1.5rem;">14</div>
+        <div class="heat-date">27/02</div>
+      </div>
+    </div>
+    <p style="color:var(--muted); font-size:.78rem; margin-top:16px;">
+      Pico de atividade em <strong style="color:var(--text)">27/02</strong> — 14 commits num único dia.
+    </p>
+  </div>
+
+  <!-- Tipo de commit (donut) -->
+  <div class="card">
+    <h2>Tipo de commit</h2>
+    <div class="donut-wrap">
+      <svg class="donut" width="120" height="120" viewBox="0 0 120 120">
+        <!-- feat 7/17 = 41.2% → 148° -->
+        <circle cx="60" cy="60" r="48" fill="none" stroke="#1a1d27" stroke-width="20"/>
+        <!-- segments: total non-merge = 17 -->
+        <!-- feat:7  fix:7  refactor:1  perf:1  docs:1 -->
+        <!-- circumference = 2π*48 ≈ 301.6 -->
+        <!-- feat: 7/17 * 301.6 = 124.2, offset=0 -->
+        <circle cx="60" cy="60" r="48" fill="none" stroke="#22c55e" stroke-width="20"
+          stroke-dasharray="124.2 177.4" stroke-dashoffset="0" transform="rotate(-90 60 60)"/>
+        <!-- fix: 7/17 * 301.6 = 124.2, offset=-124.2 -->
+        <circle cx="60" cy="60" r="48" fill="none" stroke="#f59e0b" stroke-width="20"
+          stroke-dasharray="124.2 177.4" stroke-dashoffset="-124.2" transform="rotate(-90 60 60)"/>
+        <!-- refactor: 1/17 * 301.6 = 17.7, offset=-248.4 -->
+        <circle cx="60" cy="60" r="48" fill="none" stroke="#818cf8" stroke-width="20"
+          stroke-dasharray="17.7 283.9" stroke-dashoffset="-248.4" transform="rotate(-90 60 60)"/>
+        <!-- perf: 1/17 * 301.6 = 17.7, offset=-266.1 -->
+        <circle cx="60" cy="60" r="48" fill="none" stroke="#06b6d4" stroke-width="20"
+          stroke-dasharray="17.7 283.9" stroke-dashoffset="-266.1" transform="rotate(-90 60 60)"/>
+        <!-- docs: 1/17 * 301.6 = 17.7, offset=-283.8 -->
+        <circle cx="60" cy="60" r="48" fill="none" stroke="#94a3b8" stroke-width="20"
+          stroke-dasharray="17.7 283.9" stroke-dashoffset="-283.8" transform="rotate(-90 60 60)"/>
+        <text x="60" y="64" text-anchor="middle" fill="#e2e8f0" font-size="13" font-weight="700">17</text>
+        <text x="60" y="76" text-anchor="middle" fill="#64748b" font-size="8">commits</text>
+      </svg>
+      <div>
+        <div class="legend-item"><div class="legend-dot" style="background:#22c55e"></div>feat — 7</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#f59e0b"></div>fix — 7</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#818cf8"></div>refactor — 1</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#06b6d4"></div>perf — 1</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#94a3b8"></div>docs — 1</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Commits por autor + Arquivos mais alterados -->
+<div class="section grid grid-2">
+
+  <div class="card">
+    <h2>Commits por contribuidor</h2>
+    <div class="bar-row">
+      <div class="bar-label">andredutraf</div>
+      <div class="bar-wrap"><div class="bar-fill" style="width:100%; background:#6366f1;"></div></div>
+      <div class="bar-count">15</div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-label">skottrun</div>
+      <div class="bar-wrap"><div class="bar-fill" style="width:20%; background:#818cf8;"></div></div>
+      <div class="bar-count">3</div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-label">Leandro Barreto</div>
+      <div class="bar-wrap"><div class="bar-fill" style="width:13.3%; background:#a5b4fc;"></div></div>
+      <div class="bar-count">2</div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-label">Rodrigo Farinaccio</div>
+      <div class="bar-wrap"><div class="bar-fill" style="width:6.6%; background:#c7d2fe;"></div></div>
+      <div class="bar-count">1</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Arquivos mais alterados</h2>
+    <table class="ftable">
+      <thead>
+        <tr>
+          <th>Arquivo</th>
+          <th>Alterações</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="mono">orgao-detail-client.tsx</td>
+          <td>
+            <div class="bar-wrap" style="width:100%"><div class="bar-fill" style="width:100%;background:#f59e0b;height:8px;border-radius:3px"></div></div>
+            <span style="font-size:.75rem;color:var(--muted)">6 commits</span>
+          </td>
+        </tr>
+        <tr>
+          <td class="mono">sync-data.ts</td>
+          <td>
+            <div class="bar-wrap" style="width:100%"><div class="bar-fill" style="width:100%;background:#f59e0b;height:8px;border-radius:3px"></div></div>
+            <span style="font-size:.75rem;color:var(--muted)">6 commits</span>
+          </td>
+        </tr>
+        <tr>
+          <td class="mono">get-members.ts</td>
+          <td>
+            <div class="bar-wrap" style="width:100%"><div class="bar-fill" style="width:83%;background:#6366f1;height:8px;border-radius:3px"></div></div>
+            <span style="font-size:.75rem;color:var(--muted)">5 commits</span>
+          </td>
+        </tr>
+        <tr>
+          <td class="mono">search-bar.tsx</td>
+          <td>
+            <div class="bar-wrap" style="width:100%"><div class="bar-fill" style="width:50%;background:#22c55e;height:8px;border-radius:3px"></div></div>
+            <span style="font-size:.75rem;color:var(--muted)">3 commits</span>
+          </td>
+        </tr>
+        <tr>
+          <td class="mono">member-profile.tsx</td>
+          <td>
+            <div class="bar-wrap" style="width:100%"><div class="bar-fill" style="width:50%;background:#22c55e;height:8px;border-radius:3px"></div></div>
+            <span style="font-size:.75rem;color:var(--muted)">3 commits</span>
+          </td>
+        </tr>
+        <tr>
+          <td class="mono">member-card.tsx</td>
+          <td>
+            <div class="bar-wrap" style="width:100%"><div class="bar-fill" style="width:50%;background:#22c55e;height:8px;border-radius:3px"></div></div>
+            <span style="font-size:.75rem;color:var(--muted)">3 commits</span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Timeline de commits -->
+<div class="section">
+  <div class="card">
+    <h2>Timeline de commits (mais recentes)</h2>
+    <div class="timeline">
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#818cf8"></div>
+        <div class="tl-msg"><span class="tag tag-refactor">refactor</span> &nbsp;Extrair FTS rebuild do syncAll para evitar rebuilds repetidos</div>
+        <div class="tl-meta">27/02 · andredutraf · scripts/sync-data.ts (+14 -14)</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#64748b"></div>
+        <div class="tl-msg"><span class="tag tag-merge">merge</span> &nbsp;PR #8 — fix/sync-scripts (rodesfl)</div>
+        <div class="tl-meta">27/02 · skottrun</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#f59e0b"></div>
+        <div class="tl-msg"><span class="tag tag-fix">fix</span> &nbsp;Remover texto de salários mínimos mensal do contextualizar</div>
+        <div class="tl-meta">27/02 · andredutraf · member-profile.tsx (+6 -13)</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#f59e0b"></div>
+        <div class="tl-msg"><span class="tag tag-fix">fix</span> &nbsp;Remover valor do salário mínimo e ajustar fonte na página de perfil</div>
+        <div class="tl-meta">27/02 · andredutraf · member-profile.tsx (+2 -3)</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#f59e0b"></div>
+        <div class="tl-msg"><span class="tag tag-fix">fix</span> &nbsp;Otimizar getMemberProfile e linkar busca ao perfil do membro</div>
+        <div class="tl-meta">27/02 · andredutraf · search-bar.tsx + get-members.ts (+99 -88)</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#f59e0b"></div>
+        <div class="tl-msg"><span class="tag tag-other">fix</span> &nbsp;Fixed sync script</div>
+        <div class="tl-meta">27/02 · Rodrigo Farinaccio · sync-data.ts (+48 -27)</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#64748b"></div>
+        <div class="tl-msg"><span class="tag tag-merge">merge</span> &nbsp;PR #7 — feat: página individual de perfil do membro</div>
+        <div class="tl-meta">27/02 · skottrun</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#06b6d4"></div>
+        <div class="tl-msg"><span class="tag tag-perf">perf</span> &nbsp;Adicionar cache em memória para todas as queries do banco (TTL 1min)</div>
+        <div class="tl-meta">27/02 · andredutraf · get-members.ts (+147 -132)</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#94a3b8"></div>
+        <div class="tl-msg"><span class="tag tag-docs">docs</span> &nbsp;Atualizar README com anomalias, FTS5 e cron-sync</div>
+        <div class="tl-meta">27/02 · andredutraf · README.md (+14 -7)</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#22c55e"></div>
+        <div class="tl-msg"><span class="tag tag-feat">feat</span> &nbsp;Cron-sync automático e substituir Fuse.js por SQLite FTS5</div>
+        <div class="tl-meta">27/02 · andredutraf · sync-data.ts + search-bar.tsx + api/search (+207 -76)</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#22c55e"></div>
+        <div class="tl-msg"><span class="tag tag-feat">feat</span> &nbsp;Adicionar página individual de perfil do membro</div>
+        <div class="tl-meta">27/02 · Leandro Barreto · 5 arquivos novos (+643)</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#22c55e"></div>
+        <div class="tl-msg"><span class="tag tag-feat">feat</span> &nbsp;Adicionar página de detecção de anomalias salariais</div>
+        <div class="tl-meta">27/02 · andredutraf · /anomalias (+649 linhas)</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#64748b"></div>
+        <div class="tl-msg"><span class="tag tag-merge">merge</span> &nbsp;PR #5 — fix: Recharts tooltip formatter</div>
+        <div class="tl-meta">27/02 · skottrun</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#22c55e"></div>
+        <div class="tl-msg"><span class="tag tag-feat">feat</span> &nbsp;Distribuição por estado na página de órgãos federais</div>
+        <div class="tl-meta">26/02 · andredutraf · orgao-detail-client.tsx (+89 -1)</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#22c55e"></div>
+        <div class="tl-msg"><span class="tag tag-feat">feat</span> &nbsp;Mapear lotação dos MPs federais para estado correto</div>
+        <div class="tl-meta">26/02 · andredutraf (+119 -6)</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#22c55e"></div>
+        <div class="tl-msg"><span class="tag tag-feat">feat</span> &nbsp;Aviso visual para membros com remuneração base R$ 0</div>
+        <div class="tl-meta">26/02 · andredutraf (+22 -1)</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#22c55e"></div>
+        <div class="tl-msg"><span class="tag tag-feat">feat</span> &nbsp;Aviso de dados indisponíveis na página de órgãos</div>
+        <div class="tl-meta">26/02 · andredutraf (+39 -7)</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#f59e0b"></div>
+        <div class="tl-msg"><span class="tag tag-fix">fix</span> &nbsp;Corrigir página de detalhe do órgão (ano, comparação salarial, transparência)</div>
+        <div class="tl-meta">26/02 · andredutraf (+71 -37)</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#f59e0b"></div>
+        <div class="tl-msg"><span class="tag tag-fix">fix</span> &nbsp;Substituir MPU fantasma pelos ramos reais (MPF, MPT, MPM, MPDFT)</div>
+        <div class="tl-meta">26/02 · andredutraf (+39 -12)</div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot" style="background:#6366f1"></div>
+        <div class="tl-msg"><span class="tag tag-feat">feat</span> &nbsp;Initial commit: ExtraTeto — Dashboard de supersalários do Judiciário</div>
+        <div class="tl-meta">25/02 · andredutraf</div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Pontos de atenção -->
+<div class="section">
+  <div class="card">
+    <h2>⚠ Pontos de atenção</h2>
+    <table class="ftable">
+      <thead>
+        <tr><th>Área</th><th>Observação</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code style="color:#f59e0b">sync-data.ts</code></td>
+          <td>3 commits hoje (2 autores distintos). Revisar estado final para garantir coerência.</td>
+        </tr>
+        <tr>
+          <td><code style="color:#f59e0b">member-profile.tsx</code></td>
+          <td>446 linhas adicionadas em 1 PR, depois 3 fix-commits rápidos. Possível instabilidade.</td>
+        </tr>
+        <tr>
+          <td><code style="color:#94a3b8">Testes</code></td>
+          <td>Páginas /anomalias e /membro/[orgao]/[slug] grandes e sem testes identificados.</td>
+        </tr>
+        <tr>
+          <td><code style="color:#06b6d4">Cache TTL</code></td>
+          <td>Cache de 1 min em Server Components — validar comportamento em produção (ISR + cold start).</td>
+        </tr>
+        <tr>
+          <td><code style="color:#818cf8">FTS rebuild</code></td>
+          <td>Refactor de hoje evita rebuilds repetidos. Testar sync <code>--all</code> end-to-end.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<footer>
+  Gerado automaticamente a partir do histórico git · extrateto · 27/02/2026
+</footer>
+
+</body>
+</html>
